@@ -49,16 +49,14 @@ POPULAR = [
 ]
 
 POPULAR_PAGE_SIZE = 5
-PAGE_SIZE = 5
 
 SESSION = {}
-AUTHORIZED = set()  # chat_id'ler
+AUTHORIZED = set()
 
 URL_MARKERS = ("http://", "https://", "funpay.com", "playerok.com",
                "t.me/", "70games.net", "pokopow.com", "steamkk.com",
                "www.", ".store", ".net")
 
-# Slot karışım kareleri (sonuç her zaman üç elmas)
 SLOT_RANDOM_PAIRS = [
     ("🎁", "🎰", "💎"),
     ("🎰", "💎", "🎁"),
@@ -131,17 +129,6 @@ def find(accounts, query):
     return results
 
 
-def card_block(acc, idx):
-    games = ", ".join(acc.get("games", [])) or "—"
-    if len(games) > 160:
-        games = games[:160] + "…"
-    return (
-        f"<b>#{idx}  🔑 {acc['login']}</b>\n"
-        f"🔒 <code>{acc['password']}</code>\n"
-        f"🎮 {games}"
-    )
-
-
 def safe_edit(call, text, keyboard=None):
     try:
         bot.edit_message_text(
@@ -168,16 +155,12 @@ def edit_by_id(chat_id, message_id, text, keyboard=None):
         pass
 
 
-def gate_prompt(chat_id, message_id=None):
-    text = (
-        "🔒 <b>ERİŞİM KİLİTLİ</b>\n\n"
-        "Bu botu kullanmak için şifre gerekli.\n"
-        "Şifreyi yaz:"
+def gate_prompt(chat_id):
+    bot.send_message(
+        chat_id,
+        "🔒 <b>ERİŞİM KİLİTLİ</b>\n\nBu botu kullanmak için şifre gerekli.\nŞifreyi yaz:",
+        parse_mode="HTML",
     )
-    if message_id:
-        edit_by_id(chat_id, message_id, text)
-    else:
-        bot.send_message(chat_id, text, parse_mode="HTML")
 
 
 def main_menu():
@@ -243,94 +226,99 @@ def slot_win_frame():
     )
 
 
-def build_results_view(chat_id, page):
-    data = SESSION.get(chat_id)
-    if not data:
-        return None, None
-    results = data["results"]
-    query = data["query"]
-    total_pages = (len(results) + PAGE_SIZE - 1) // PAGE_SIZE
-    page = max(0, min(page, total_pages - 1))
-    data["page"] = page
-
-    start = page * PAGE_SIZE
-    chunk = results[start:start + PAGE_SIZE]
-
-    blocks = [card_block(acc, start + i + 1) for i, acc in enumerate(chunk)]
-    text = (
-        f"🔎 <b>{query.upper()}</b> — {len(results)} sonuç "
-        f"(Sayfa {page+1}/{total_pages})\n\n"
-        + "\n\n".join(blocks)
+def single_account_text(acc):
+    games = ", ".join(acc.get("games", [])) or "—"
+    if len(games) > 250:
+        games = games[:250] + "…"
+    return (
+        f"<b>🔑 {acc['login']}</b>\n"
+        f"🔒 <code>{acc['password']}</code>\n"
+        f"🎮 {games}"
     )
 
+
+def single_account_keyboard(query=None):
     kb = types.InlineKeyboardMarkup(row_width=2)
-    for i, acc in enumerate(chunk):
-        gi = start + i + 1
-        kb.add(
-            types.InlineKeyboardButton(f"📋 #{gi} Login", callback_data=f"show_l:{gi}"),
-            types.InlineKeyboardButton(f"🔐 #{gi} Parola", callback_data=f"show_p:{gi}"),
-        )
-
-    nav = []
-    if page > 0:
-        nav.append(types.InlineKeyboardButton("⬅️ Önceki", callback_data=f"pg:{page-1}"))
-    nav.append(types.InlineKeyboardButton(f"📄 {page+1}/{total_pages}", callback_data="noop"))
-    if page < total_pages - 1:
-        nav.append(types.InlineKeyboardButton("Sonraki ➡️", callback_data=f"pg:{page+1}"))
-    kb.row(*nav)
-    kb.add(types.InlineKeyboardButton("🏠 Ana Menü", callback_data="menu_back"))
-
-    return text, kb
+    kb.add(
+        types.InlineKeyboardButton("📋 Login", callback_data="copy_login"),
+        types.InlineKeyboardButton("🔐 Parola", callback_data="copy_pass"),
+    )
+    if query:
+        kb.add(types.InlineKeyboardButton("🔄 Başka Çek", callback_data=f"pick:{query}"))
+        kb.add(types.InlineKeyboardButton("🏠 Ana Menü", callback_data="menu_back"))
+    else:
+        kb.add(types.InlineKeyboardButton("🔄 Tekrar Çek", callback_data="menu_random"))
+        kb.add(types.InlineKeyboardButton("🏠 Ana Menü", callback_data="menu_back"))
+    return kb
 
 
-def start_search(chat_id, query, page=0, edit_call=None):
+def show_random_for_query(chat_id, query, msg_id=None, call=None):
     accounts = load_accounts()
     if not accounts:
         msg = "Veritabanı boş. accounts.json yok."
-        if edit_call:
-            safe_edit(edit_call, msg, main_menu())
+        if call:
+            safe_edit(call, msg, main_menu())
         else:
             bot.send_message(chat_id, msg)
         return
 
     results = find(accounts, query)
     if not results:
-        msg = f"❌ '{query}' için sonuç yok."
-        if edit_call:
-            safe_edit(edit_call, msg, main_menu())
+        msg = f"❌ '{query}' için hesap yok."
+        if call:
+            safe_edit(call, msg, main_menu())
         else:
             bot.send_message(chat_id, msg, reply_markup=main_menu())
         return
 
-    SESSION[chat_id] = {"query": query, "page": page, "results": results}
-
-    frames = loading_frames(query)
-    if edit_call:
-        msg_id = edit_call.message.message_id
-        for f in frames:
-            edit_by_id(chat_id, msg_id, f)
-            time.sleep(0.8)
-        text, kb = build_results_view(chat_id, page)
+    acc = random.choice(results)
+    SESSION[chat_id] = {"acc": acc}
+    text = (
+        f"🔎 <b>{query.upper()}</b> — 1 hesap gösteriliyor\n\n"
+        + single_account_text(acc)
+    )
+    kb = single_account_keyboard(query=query)
+    if call:
+        safe_edit(call, text, kb)
+    elif msg_id:
         edit_by_id(chat_id, msg_id, text, kb)
     else:
-        m = bot.send_message(chat_id, frames[0], parse_mode="HTML")
-        for f in frames[1:]:
-            edit_by_id(chat_id, m.message_id, f)
-            time.sleep(0.8)
-        text, kb = build_results_view(chat_id, page)
-        edit_by_id(chat_id, m.message_id, text, kb)
+        bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=kb)
+
+
+def start_search(chat_id, query):
+    accounts = load_accounts()
+    if not accounts:
+        bot.send_message(chat_id, "Veritabanı boş. accounts.json yok.")
+        return
+
+    results = find(accounts, query)
+    if not results:
+        bot.send_message(chat_id, f"❌ '{query}' için sonuç yok.", reply_markup=main_menu())
+        return
+
+    frames = loading_frames(query)
+    m = bot.send_message(chat_id, frames[0], parse_mode="HTML")
+    for f in frames[1:]:
+        edit_by_id(chat_id, m.message_id, f)
+        time.sleep(0.8)
+
+    acc = random.choice(results)
+    SESSION[chat_id] = {"acc": acc}
+    text = (
+        f"🔎 <b>{query.upper()}</b> — 1 hesap gösteriliyor\n\n"
+        + single_account_text(acc)
+    )
+    edit_by_id(chat_id, m.message_id, text, single_account_keyboard(query=query))
 
 
 def run_slot(chat_id, msg_id):
-    """Her zaman 💎💎💎 ile biter."""
-    # 1) karışık dönüş
     steps = 7
-    for i in range(steps):
+    for _ in range(steps):
         a, b, c = random.choice(SLOT_RANDOM_PAIRS)
         edit_by_id(chat_id, msg_id, slot_frame(a, b, c))
         time.sleep(0.32)
 
-    # 2) elmaslar birer birer oturur
     edit_by_id(chat_id, msg_id, slot_frame("💎", random.choice(["🎁", "🎰"]), random.choice(["🎁", "🎰"])))
     time.sleep(0.35)
     edit_by_id(chat_id, msg_id, slot_frame("💎", "💎", random.choice(["🎁", "🎰"])))
@@ -358,7 +346,6 @@ def on_text(message):
     chat_id = message.chat.id
     text = message.text.strip()
 
-    # 1) Şifre kapısı
     if chat_id not in AUTHORIZED:
         if text == GATE_PASSWORD:
             AUTHORIZED.add(chat_id)
@@ -372,11 +359,10 @@ def on_text(message):
             bot.reply_to(message, "❌ Yanlış şifre. Tekrar dene.")
         return
 
-    # 2) Arama
     if len(text) < 2:
         bot.reply_to(message, "En az 2 karakter yaz.")
         return
-    start_search(chat_id, text, 0)
+    start_search(chat_id, text)
 
 
 @bot.callback_query_handler(func=lambda call: True)
@@ -417,23 +403,12 @@ def on_callback(call):
         run_slot(chat_id, msg_id)
 
         acc = random.choice(accounts)
-        games = ", ".join(acc.get("games", [])) or "—"
-        if len(games) > 200:
-            games = games[:200] + "…"
+        SESSION[chat_id] = {"acc": acc}
         text = (
-            f"🎲 <b>RASTGELE HESAP</b>\n\n"
-            f"<b>🔑 {acc['login']}</b>\n"
-            f"🔒 <code>{acc['password']}</code>\n"
-            f"🎮 {games}"
+            "🎲 <b>RASTGELE HESAP</b>\n\n"
+            + single_account_text(acc)
         )
-        kb = types.InlineKeyboardMarkup(row_width=2)
-        kb.add(
-            types.InlineKeyboardButton("📋 Login", callback_data=f"alert_l:{acc['login']}"),
-            types.InlineKeyboardButton("🔐 Parola", callback_data=f"alert_p:{acc['password']}"),
-        )
-        kb.add(types.InlineKeyboardButton("🔄 Tekrar Çek", callback_data="menu_random"))
-        kb.add(types.InlineKeyboardButton("🏠 Ana Menü", callback_data="menu_back"))
-        edit_by_id(chat_id, msg_id, text, kb)
+        edit_by_id(chat_id, msg_id, text, single_account_keyboard())
         return
 
     if data == "menu_popular":
@@ -455,7 +430,7 @@ def on_callback(call):
         safe_edit(
             call,
             "❓ <b>YARDIM</b>\n\n"
-            "• <b>Oyun Ara</b> — oyun adı yaz, hesap bulur\n"
+            "• <b>Oyun Ara</b> — oyun adı yaz, 1 hesap verir\n"
             "• <b>Rastgele</b> — çarkı çevir, hesap atar\n"
             "• <b>Popüler Oyunlar</b> — hazır oyun butonları\n\n"
             "Herhangi bir metin yazarsan da arar.",
@@ -467,41 +442,28 @@ def on_callback(call):
     if data.startswith("pop:"):
         query = data.split(":", 1)[1]
         bot.answer_callback_query(call.id)
-        start_search(chat_id, query, 0, edit_call=call)
+        show_random_for_query(chat_id, query, call=call)
         return
 
-    if data.startswith("pg:"):
-        page = int(data.split(":", 1)[1])
-        text, kb = build_results_view(chat_id, page)
-        if text:
-            safe_edit(call, text, kb)
+    if data.startswith("pick:"):
+        query = data.split(":", 1)[1]
         bot.answer_callback_query(call.id)
+        show_random_for_query(chat_id, query, call=call)
         return
 
-    if data.startswith("show_l:") or data.startswith("show_p:"):
-        parts = data.split(":")
-        kind = parts[0]
-        gi = int(parts[1])
+    if data == "copy_login" or data == "copy_pass":
         sess = SESSION.get(chat_id)
-        if not sess or gi - 1 >= len(sess["results"]):
+        if not sess or "acc" not in sess:
             bot.answer_callback_query(call.id, "Hesap bulunamadı.", show_alert=True)
             return
-        acc = sess["results"][gi - 1]
-        if kind == "show_l":
+        acc = sess["acc"]
+        if data == "copy_login":
             bot.answer_callback_query(call.id, f"📋 Login: {acc['login']}", show_alert=True)
         else:
             bot.answer_callback_query(call.id, f"🔐 Parola: {acc['password']}", show_alert=True)
         return
 
-    if data.startswith("alert_l:"):
-        bot.answer_callback_query(call.id, f"📋 Login: {data.split(':', 1)[1]}", show_alert=True)
-        return
-
-    if data.startswith("alert_p:"):
-        bot.answer_callback_query(call.id, f"🔐 Parola: {data.split(':', 1)[1]}", show_alert=True)
-        return
-
 
 if __name__ == "__main__":
     print("Bot başlıyor...")
-    bot.infinity_polling(timeout=30)
+    bot.infinity_polling(timeout=30, threaded=True)
