@@ -116,25 +116,15 @@ def find(accounts, query):
     return results
 
 
-def card_text(acc, idx=None):
-    prefix = f"#{idx}  " if idx else ""
+def card_block(acc, idx):
     games = ", ".join(acc.get("games", [])) or "—"
-    if len(games) > 200:
-        games = games[:200] + "…"
+    if len(games) > 160:
+        games = games[:160] + "…"
     return (
-        f"{prefix}🔑 <b>{acc['login']}</b>\n"
+        f"<b>#{idx}  🔑 {acc['login']}</b>\n"
         f"🔒 <code>{acc['password']}</code>\n"
         f"🎮 {games}"
     )
-
-
-def card_keyboard(acc):
-    kb = types.InlineKeyboardMarkup()
-    kb.add(
-        types.InlineKeyboardButton("📋 Login", callback_data=f"cp_l:{acc['login']}"),
-        types.InlineKeyboardButton("🔐 Parola", callback_data=f"cp_p:{acc['password']}"),
-    )
-    return kb
 
 
 def safe_edit(call, text, keyboard=None):
@@ -157,7 +147,7 @@ def main_menu():
         types.InlineKeyboardButton("🎲 Rastgele", callback_data="menu_random"),
     )
     kb.add(
-        types.InlineKeyboardButton("⭐ Popüler", callback_data="menu_popular"),
+        types.InlineKeyboardButton("⭐ Popüler Oyunlar", callback_data="menu_popular"),
         types.InlineKeyboardButton("❓ Yardım", callback_data="menu_help"),
     )
     return kb
@@ -169,9 +159,9 @@ def popular_menu(page=0):
     start = page * POPULAR_PAGE_SIZE
     chunk = POPULAR[start:start + POPULAR_PAGE_SIZE]
 
-    kb = types.InlineKeyboardMarkup(row_width=1)
+    kb = types.InlineKeyboardMarkup(row_width=2)
     for label, q in chunk:
-        kb.add(types.InlineKeyboardButton(label, callback_data=f"pop:{q}"))
+        kb.add(types.InlineKeyboardButton(f"🎮 {label}", callback_data=f"pop:{q}"))
 
     nav = []
     if page > 0:
@@ -188,7 +178,7 @@ def popular_menu(page=0):
 def cmd_start(message):
     bot.send_message(
         message.chat.id,
-        "🎮 <b>Steam Hesap Bulucu</b>\n\nNe yapmak istersin?",
+        "🎮 <b>STEAM HESAP BULUCU</b>\n\nNe yapmak istersin?",
         parse_mode="HTML",
         reply_markup=main_menu(),
     )
@@ -218,29 +208,31 @@ def _send_results(chat_id, query, page):
     start = page * PAGE_SIZE
     chunk = results[start:start + PAGE_SIZE]
 
-    bot.send_message(
-        chat_id,
-        f"🔎 <b>{query}</b> — {len(results)} sonuç ({page+1}/{total_pages})",
-        parse_mode="HTML",
+    blocks = [card_block(acc, start + i + 1) for i, acc in enumerate(chunk)]
+    text = (
+        f"🔎 <b>{query.upper()}</b> — {len(results)} sonuç "
+        f"(Sayfa {page+1}/{total_pages})\n\n"
+        + "\n\n".join(blocks)
     )
-    for i, acc in enumerate(chunk, start=start + 1):
-        bot.send_message(
-            chat_id,
-            card_text(acc, i),
-            parse_mode="HTML",
-            reply_markup=card_keyboard(acc),
+
+    kb = types.InlineKeyboardMarkup(row_width=2)
+    for i, acc in enumerate(chunk):
+        gi = start + i + 1
+        kb.add(
+            types.InlineKeyboardButton(f"📋 #{gi} Login", callback_data=f"show_l:{gi}:{query}:{page}"),
+            types.InlineKeyboardButton(f"🔐 #{gi} Parola", callback_data=f"show_p:{gi}:{query}:{page}"),
         )
 
-    kb = types.InlineKeyboardMarkup(row_width=3)
     nav = []
     if page > 0:
-        nav.append(types.InlineKeyboardButton("⬅️", callback_data=f"pg:{query}:{page-1}"))
-    nav.append(types.InlineKeyboardButton(f"{page+1}/{total_pages}", callback_data="noop"))
+        nav.append(types.InlineKeyboardButton("⬅️ Önceki", callback_data=f"pg:{query}:{page-1}"))
+    nav.append(types.InlineKeyboardButton(f"📄 {page+1}/{total_pages}", callback_data="noop"))
     if page < total_pages - 1:
-        nav.append(types.InlineKeyboardButton("➡️", callback_data=f"pg:{query}:{page+1}"))
+        nav.append(types.InlineKeyboardButton("Sonraki ➡️", callback_data=f"pg:{query}:{page+1}"))
     kb.row(*nav)
     kb.add(types.InlineKeyboardButton("🏠 Ana Menü", callback_data="menu_back"))
-    bot.send_message(chat_id, "Sayfa:", reply_markup=kb)
+
+    bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=kb)
 
 
 @bot.callback_query_handler(func=lambda call: True)
@@ -252,12 +244,12 @@ def on_callback(call):
         return
 
     if data == "menu_back":
-        safe_edit(call, "🎮 <b>Steam Hesap Bulucu</b>\n\nNe yapmak istersin?", main_menu())
+        safe_edit(call, "🎮 <b>STEAM HESAP BULUCU</b>\n\nNe yapmak istersin?", main_menu())
         bot.answer_callback_query(call.id)
         return
 
     if data == "menu_search":
-        safe_edit(call, "🔍 Oyun adını yaz (örn: <code>forza</code>, <code>gta v</code>)", None)
+        safe_edit(call, "🔍 <b>Oyun adını yaz</b>\n\nÖrnek: <code>forza</code>, <code>gta v</code>", main_menu())
         bot.answer_callback_query(call.id)
         return
 
@@ -267,17 +259,28 @@ def on_callback(call):
             bot.answer_callback_query(call.id, "Veritabanı boş.", show_alert=True)
             return
         acc = random.choice(accounts)
-        bot.send_message(
-            call.message.chat.id,
-            card_text(acc),
-            parse_mode="HTML",
-            reply_markup=card_keyboard(acc),
+        games = ", ".join(acc.get("games", [])) or "—"
+        if len(games) > 200:
+            games = games[:200] + "…"
+        text = (
+            f"🎲 <b>RASTGELE HESAP</b>\n\n"
+            f"<b>🔑 {acc['login']}</b>\n"
+            f"🔒 <code>{acc['password']}</code>\n"
+            f"🎮 {games}"
         )
+        kb = types.InlineKeyboardMarkup(row_width=2)
+        kb.add(
+            types.InlineKeyboardButton("📋 Login Kopyala", callback_data=f"alert_l:{acc['login']}"),
+            types.InlineKeyboardButton("🔐 Parola Kopyala", callback_data=f"alert_p:{acc['password']}"),
+        )
+        kb.add(types.InlineKeyboardButton("🔄 Tekrar Çek", callback_data="menu_random"))
+        kb.add(types.InlineKeyboardButton("🏠 Ana Menü", callback_data="menu_back"))
+        safe_edit(call, text, kb)
         bot.answer_callback_query(call.id)
         return
 
     if data == "menu_popular":
-        safe_edit(call, "⭐ <b>Popüler Oyunlar</b>\n\nSayfa 1:", popular_menu(0))
+        safe_edit(call, "⭐ <b>POPÜLER OYUNLAR</b>\n\nSayfa 1:", popular_menu(0))
         bot.answer_callback_query(call.id)
         return
 
@@ -285,7 +288,7 @@ def on_callback(call):
         page = int(data.split(":", 1)[1])
         safe_edit(
             call,
-            f"⭐ <b>Popüler Oyunlar</b>\n\nSayfa {page+1}:",
+            f"⭐ <b>POPÜLER OYUNLAR</b>\n\nSayfa {page+1}:",
             popular_menu(page),
         )
         bot.answer_callback_query(call.id)
@@ -294,10 +297,10 @@ def on_callback(call):
     if data == "menu_help":
         safe_edit(
             call,
-            "❓ <b>Yardım</b>\n\n"
+            "❓ <b>YARDIM</b>\n\n"
             "• <b>Oyun Ara</b> — oyun adı yaz, hesap bulur\n"
             "• <b>Rastgele</b> — rastgele hesap atar\n"
-            "• <b>Popüler</b> — hazır oyun butonları\n\n"
+            "• <b>Popüler Oyunlar</b> — hazır oyun butonları\n\n"
             "Herhangi bir metin yazarsan da arar.",
             main_menu(),
         )
@@ -316,14 +319,32 @@ def on_callback(call):
         bot.answer_callback_query(call.id)
         return
 
-    if data.startswith("cp_l:"):
-        login = data.split(":", 1)[1]
-        bot.answer_callback_query(call.id, f"Login: {login}", show_alert=True)
+    if data.startswith("show_l:") or data.startswith("show_p:"):
+        parts = data.split(":")
+        kind = parts[0]
+        gi = int(parts[1])
+        accounts = load_accounts()
+        # Sonuçlardan ilgili hesabı query+page ile yeniden bulmak yerine
+        # doğrudan tüm hesap listesinden sırayı çekmek yerine query ile filtrele
+        query = parts[2]
+        page = int(parts[3])
+        results = find(accounts, query)
+        if gi - 1 >= len(results):
+            bot.answer_callback_query(call.id, "Hesap bulunamadı.", show_alert=True)
+            return
+        acc = results[gi - 1]
+        if kind == "show_l":
+            bot.answer_callback_query(call.id, f"📋 Login: {acc['login']}", show_alert=True)
+        else:
+            bot.answer_callback_query(call.id, f"🔐 Parola: {acc['password']}", show_alert=True)
         return
 
-    if data.startswith("cp_p:"):
-        password = data.split(":", 1)[1]
-        bot.answer_callback_query(call.id, f"Parola: {password}", show_alert=True)
+    if data.startswith("alert_l:"):
+        bot.answer_callback_query(call.id, f"📋 Login: {data.split(':', 1)[1]}", show_alert=True)
+        return
+
+    if data.startswith("alert_p:"):
+        bot.answer_callback_query(call.id, f"🔐 Parola: {data.split(':', 1)[1]}", show_alert=True)
         return
 
 
