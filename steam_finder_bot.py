@@ -199,10 +199,9 @@ def popular_menu(page=0):
 
 def loading_frames(query):
     return [
-        f"🔍 <b>{query.upper()}</b> aranıyor...\n\n[■□□□□□□□□□] %10",
         f"🔍 <b>{query.upper()}</b> aranıyor...\n\n[■■■□□□□□□□] %35",
-        f"🔍 <b>{query.upper()}</b> aranıyor...\n\n[■■■■■■□□□□] %65",
-        f"🔍 <b>{query.upper()}</b> aranıyor...\n\n[■■■■■■■■■□] %90",
+        f"🔍 <b>{query.upper()}</b> aranıyor...\n\n[■■■■■■■□□□] %75",
+        f"🔍 <b>{query.upper()}</b> aranıyor...\n\n[■■■■■■■■■□] %95",
     ]
 
 
@@ -299,9 +298,11 @@ def start_search(chat_id, query):
 
     frames = loading_frames(query)
     m = bot.send_message(chat_id, frames[0], parse_mode="HTML")
-    for f in frames[1:]:
-        edit_by_id(chat_id, m.message_id, f)
-        time.sleep(0.8)
+    time.sleep(0.75)
+    edit_by_id(chat_id, m.message_id, frames[1])
+    time.sleep(0.75)
+    edit_by_id(chat_id, m.message_id, frames[2])
+    time.sleep(0.75)
 
     acc = random.choice(results)
     SESSION[chat_id] = {"acc": acc}
@@ -313,18 +314,20 @@ def start_search(chat_id, query):
 
 
 def run_slot(chat_id, msg_id):
-    steps = 7
-    for _ in range(steps):
-        a, b, c = random.choice(SLOT_RANDOM_PAIRS)
-        edit_by_id(chat_id, msg_id, slot_frame(a, b, c))
-        time.sleep(0.32)
+    # toplam ~1 saniye
+    a, b, c = random.choice(SLOT_RANDOM_PAIRS)
+    edit_by_id(chat_id, msg_id, slot_frame(a, b, c))
+    time.sleep(0.35)
 
-    edit_by_id(chat_id, msg_id, slot_frame("💎", random.choice(["🎁", "🎰"]), random.choice(["🎁", "🎰"])))
+    a, b, c = random.choice(SLOT_RANDOM_PAIRS)
+    edit_by_id(chat_id, msg_id, slot_frame(a, b, c))
     time.sleep(0.35)
+
     edit_by_id(chat_id, msg_id, slot_frame("💎", "💎", random.choice(["🎁", "🎰"])))
-    time.sleep(0.35)
+    time.sleep(0.15)
+
     edit_by_id(chat_id, msg_id, slot_win_frame())
-    time.sleep(0.5)
+    time.sleep(0.15)
 
 
 @bot.message_handler(commands=["start"])
@@ -466,4 +469,4 @@ def on_callback(call):
 
 if __name__ == "__main__":
     print("Bot başlıyor...")
-    bot.infinity_polling(timeout=30, threaded=True)
+    bot.infinity_polling(timeout=30)
