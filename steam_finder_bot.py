@@ -1,5 +1,5 @@
 # steam_finder_bot.py
-# Python 3.10+, Pydroid 3 uyumlu
+# Python 3.10+
 # Bağımlılık: pip install pyTelegramBotAPI
 
 import json
@@ -8,7 +8,7 @@ import random
 import telebot
 from telebot import types
 
-BOT_TOKEN = "8602623099:AAHahnHZoWczFLLEimImB1PixXpO76X4-3U"
+BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "BURAYA_TOKEN")
 RAW_FILE = "accounts.json"
 
 bot = telebot.TeleBot(BOT_TOKEN)
@@ -308,28 +308,6 @@ def on_callback(call):
         query = data.split(":", 1)[1]
         _send_results(call.message.chat.id, query, 0)
         bot.answer_callback_query(call.id)
-        return
-
-    if data.startswith("pg:"):
-        _, query, page = data.split(":")
-        _send_results(call.message.chat.id, query, int(page))
-        bot.answer_callback_query(call.id)
-        return
-
-    if data.startswith("cp_l:"):
-        login = data.split(":", 1)[1]
-        bot.answer_callback_query(call.id, f"Login: {login}", show_alert=True)
-        return
-
-    if data.startswith("cp_p:"):
-        password = data.split(":", 1)[1]
-        bot.answer_callback_query(call.id, f"Parola: {password}", show_alert=True)
-        return
-
-
-if __name__ == "__main__":
-    print("Bot başlıyor...")
-    bot.infinity_polling(timeout=30)(call.id)
         return
 
     if data.startswith("pg:"):
