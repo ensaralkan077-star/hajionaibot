@@ -8,7 +8,7 @@ import random
 import telebot
 from telebot import types
 
-BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "BURAYA_TOKEN")
+BOT_TOKEN = 8602623099:AAHahnHZoWczFLLEimImB1PixXpO76X4-3U", "BURAYA_TOKEN")
 RAW_FILE = "accounts.json"
 
 bot = telebot.TeleBot(BOT_TOKEN)
