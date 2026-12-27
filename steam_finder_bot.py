@@ -158,9 +158,8 @@ def main_menu():
     )
     kb.add(
         types.InlineKeyboardButton("⭐ Popüler", callback_data="menu_popular"),
-        types.InlineKeyboardButton("📊 İstatistik", callback_data="menu_stats"),
+        types.InlineKeyboardButton("❓ Yardım", callback_data="menu_help"),
     )
-    kb.add(types.InlineKeyboardButton("❓ Yardım", callback_data="menu_help"))
     return kb
 
 
@@ -292,27 +291,13 @@ def on_callback(call):
         bot.answer_callback_query(call.id)
         return
 
-    if data == "menu_stats":
-        accounts = load_accounts()
-        total_games = sum(len(a.get("games", [])) for a in accounts)
-        safe_edit(
-            call,
-            f"📊 <b>İstatistik</b>\n\n"
-            f"👤 Hesap: <code>{len(accounts)}</code>\n"
-            f"🎮 Oyun kaydı: <code>{total_games}</code>",
-            None,
-        )
-        bot.answer_callback_query(call.id)
-        return
-
     if data == "menu_help":
         safe_edit(
             call,
             "❓ <b>Yardım</b>\n\n"
             "• <b>Oyun Ara</b> — oyun adı yaz, hesap bulur\n"
             "• <b>Rastgele</b> — rastgele hesap atar\n"
-            "• <b>Popüler</b> — hazır oyun butonları\n"
-            "• <b>İstatistik</b> — veritabanı durumu\n\n"
+            "• <b>Popüler</b> — hazır oyun butonları\n\n"
             "Herhangi bir metin yazarsan da arar.",
             main_menu(),
         )
@@ -323,6 +308,28 @@ def on_callback(call):
         query = data.split(":", 1)[1]
         _send_results(call.message.chat.id, query, 0)
         bot.answer_callback_query(call.id)
+        return
+
+    if data.startswith("pg:"):
+        _, query, page = data.split(":")
+        _send_results(call.message.chat.id, query, int(page))
+        bot.answer_callback_query(call.id)
+        return
+
+    if data.startswith("cp_l:"):
+        login = data.split(":", 1)[1]
+        bot.answer_callback_query(call.id, f"Login: {login}", show_alert=True)
+        return
+
+    if data.startswith("cp_p:"):
+        password = data.split(":", 1)[1]
+        bot.answer_callback_query(call.id, f"Parola: {password}", show_alert=True)
+        return
+
+
+if __name__ == "__main__":
+    print("Bot başlıyor...")
+    bot.infinity_polling(timeout=30)(call.id)
         return
 
     if data.startswith("pg:"):
