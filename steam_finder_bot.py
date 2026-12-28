@@ -9,7 +9,7 @@ import telebot
 from telebot import types
 
 BOT_TOKEN = "8602623099:AAHahnHZoWczFLLEimImB1PixXpO76X4-3U"
-CSV_FILE = "account_full.csv"
+CSV_FILE = "accounts_full.csv"
 GATE_PASSWORD = "CrackTurkey"
 
 bot = telebot.TeleBot(BOT_TOKEN)
@@ -73,8 +73,11 @@ def is_url_like(s):
 
 def normalize_csv(text):
     """
-    CSV satırı: ID,Oyun Adı,Sıra,Login,Şifre
-    Oyun adı virgül içerebilir; bu yüzden sondan 3 alan sabit alınır.
+    Desteklenen iki format:
+      A) ID,Oyun,Sira,Login,Sifre        (önceki örnek)
+      B) ID,Oyun,Sira,Password,Extra     (yeni görülen kayma)
+    Ayırt etmek için başlık satırına ve alan sayısına bakılır.
+    Başlık satırı: game,account_no,username,password,extra gibi.
     """
     out = []
     for line in text.splitlines():
@@ -86,13 +89,20 @@ def normalize_csv(text):
         if len(parts) < 5:
             continue
 
+        # Başlık satırını atla
+        low_joined = ",".join(parts).lower()
+        if "username" in low_joined or "password" in low_joined or "account_no" in low_joined:
+            continue
+
+        # Sondan iki alanı login/şifre kabul et
         login = parts[-2]
         password = parts[-1]
         if not login or not password or is_url_like(password):
             continue
 
-        middle = parts[-3]
-        if middle.isdigit() or middle == "":
+        # Oyun adı: 2. alan (virgülle bölünmüşse ortadan birleştir)
+        # Sıra no: sondan 3. alan (sayıysa)
+        if parts[-3].isdigit() or parts[-3] == "":
             game = ",".join(parts[1:-3]).strip()
         else:
             game = ",".join(parts[1:-2]).strip()
@@ -270,7 +280,7 @@ def single_account_keyboard(query=None):
 def show_random_for_query(chat_id, query, msg_id=None, call=None):
     accounts = load_accounts()
     if not accounts:
-        msg = "Veritabanı boş. account_full.csv yok."
+        msg = "Veritabanı boş. accounts_full.csv yok."
         if call:
             safe_edit(call, msg, main_menu())
         else:
@@ -304,7 +314,7 @@ def show_random_for_query(chat_id, query, msg_id=None, call=None):
 def start_search(chat_id, query):
     accounts = load_accounts()
     if not accounts:
-        bot.send_message(chat_id, "Veritabanı boş. account_full.csv yok.")
+        bot.send_message(chat_id, "Veritabanı boş. accounts_full.csv yok.")
         return
 
     results = find(accounts, query)
