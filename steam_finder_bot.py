@@ -73,42 +73,55 @@ def is_url_like(s):
 
 def normalize_csv(text):
     """
-    Desteklenen iki format:
-      A) ID,Oyun,Sira,Login,Sifre        (önceki örnek)
-      B) ID,Oyun,Sira,Password,Extra     (yeni görülen kayma)
-    Ayırt etmek için başlık satırına ve alan sayısına bakılır.
-    Başlık satırı: game,account_no,username,password,extra gibi.
+    Başlık varsa ondan sütun isimlerini al:
+      game_id, game, account_no, username, password, extra
+    Başlık yoksa eski ID,Oyun,Sira,Login,Şifre düzenine düş.
     """
+    lines = [l for l in text.splitlines() if l.strip()]
+    if not lines:
+        return []
+
+    header = [h.strip().lower() for h in lines[0].split(",")]
+    has_header = ("username" in header or "password" in header or "game" in header)
+
+    if has_header:
+        idx = {
+            "game": header.index("game") if "game" in header else None,
+            "user": header.index("username") if "username" in header else None,
+            "pass": header.index("password") if "password" in header else None,
+            "extra": header.index("extra") if "extra" in header else None,
+        }
+        data_lines = lines[1:]
+    else:
+        idx = None
+        data_lines = lines
+
     out = []
-    for line in text.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-
+    for line in data_lines:
         parts = [p.strip() for p in line.split(",")]
-        if len(parts) < 5:
+        if len(parts) < 3:
             continue
 
-        # Başlık satırını atla
-        low_joined = ",".join(parts).lower()
-        if "username" in low_joined or "password" in low_joined or "account_no" in low_joined:
-            continue
-
-        # Sondan iki alanı login/şifre kabul et
-        login = parts[-2]
-        password = parts[-1]
-        if not login or not password or is_url_like(password):
-            continue
-
-        # Oyun adı: 2. alan (virgülle bölünmüşse ortadan birleştir)
-        # Sıra no: sondan 3. alan (sayıysa)
-        if parts[-3].isdigit() or parts[-3] == "":
-            game = ",".join(parts[1:-3]).strip()
+        if idx and idx["user"] is not None and idx["pass"] is not None and idx["game"] is not None:
+            # Başlık düzeninden oku
+            if len(parts) <= max(idx["user"], idx["pass"], idx["game"]):
+                continue
+            game = parts[idx["game"]].strip().strip('"')
+            login = parts[idx["user"]]
+            password = parts[idx["pass"]]
         else:
-            game = ",".join(parts[1:-2]).strip()
+            # Eski format: ID,Oyun,Sira,Login,Şifre
+            if len(parts) < 5:
+                continue
+            login = parts[-2]
+            password = parts[-1]
+            game = ",".join(parts[1:-2]).strip().strip('"')
 
-        game = game.strip().strip('"')
-        if not game:
+        if not login or not password or not game:
+            continue
+        if is_url_like(password):
+            continue
+        if "username" in login.lower() and "password" in password.lower():
             continue
 
         out.append({
@@ -116,6 +129,7 @@ def normalize_csv(text):
             "password": password,
             "games": [game],
         })
+
     return out
 
 
@@ -127,15 +141,31 @@ def load_accounts():
     if _ACCOUNTS_CACHE is not None:
         return _ACCOUNTS_CACHE
 
-    if not os.path.exists(CSV_FILE):
+    candidates = [
+        CSV_FILE,
+        os.path.join("/app", CSV_FILE),
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), CSV_FILE),
+    ]
+
+    found = None
+    for path in candidates:
+        if os.path.exists(path):
+            found = path
+            break
+
+    if not found:
+        print("DEBUG: dosya bulunamadi. cwd:", os.getcwd())
         _ACCOUNTS_CACHE = []
         return []
 
     try:
-        with open(CSV_FILE, "r", encoding="utf-8", errors="ignore") as f:
+        with open(found, "r", encoding="utf-8", errors="ignore") as f:
             text = f.read()
-        _ACCOUNTS_CACHE = normalize_csv(text)
-    except Exception:
+        parsed = normalize_csv(text)
+        print("DEBUG: dosya:", found, "| hesap sayisi:", len(parsed))
+        _ACCOUNTS_CACHE = parsed
+    except Exception as e:
+        print("DEBUG: okuma hatasi:", repr(e))
         _ACCOUNTS_CACHE = []
 
     return _ACCOUNTS_CACHE
