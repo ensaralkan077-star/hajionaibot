@@ -2,7 +2,6 @@
 # Python 3.10+
 # Bağımlılık: pip install pyTelegramBotAPI
 
-import json
 import os
 import random
 import time
@@ -10,7 +9,7 @@ import telebot
 from telebot import types
 
 BOT_TOKEN = "8602623099:AAHahnHZoWczFLLEimImB1PixXpO76X4-3U"
-RAW_FILE = "accounts.json"
+CSV_FILE = "account_full.csv"
 GATE_PASSWORD = "CrackTurkey"
 
 bot = telebot.TeleBot(BOT_TOKEN)
@@ -72,27 +71,41 @@ def is_url_like(s):
     return any(m in low for m in URL_MARKERS)
 
 
-def normalize(raw):
+def normalize_csv(text):
+    """
+    CSV satırı: ID,Oyun Adı,Sıra,Login,Şifre
+    Oyun adı virgül içerebilir; bu yüzden sondan 3 alan sabit alınır.
+    """
     out = []
-    for item in raw:
-        if not isinstance(item, dict):
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
             continue
-        login = (item.get("l") or item.get("login") or "").strip()
-        password = (item.get("p") or item.get("password") or "").strip()
-        games_raw = item.get("g") or item.get("games") or ""
+
+        parts = [p.strip() for p in line.split(",")]
+        if len(parts) < 5:
+            continue
+
+        login = parts[-2]
+        password = parts[-1]
         if not login or not password or is_url_like(password):
             continue
-        if isinstance(games_raw, str):
-            games = [g.strip() for g in games_raw.split(",") if g.strip()]
-        elif isinstance(games_raw, list):
-            games = [str(g).strip() for g in games_raw if str(g).strip()]
+
+        middle = parts[-3]
+        if middle.isdigit() or middle == "":
+            game = ",".join(parts[1:-3]).strip()
         else:
-            games = []
-        games = [g for g in games
-                 if "фото" not in g.lower()
-                 and "и другие" not in g.lower()
-                 and "много" not in g.lower()]
-        out.append({"login": login, "password": password, "games": games})
+            game = ",".join(parts[1:-2]).strip()
+
+        game = game.strip().strip('"')
+        if not game:
+            continue
+
+        out.append({
+            "login": login,
+            "password": password,
+            "games": [game],
+        })
     return out
 
 
@@ -103,15 +116,18 @@ def load_accounts():
     global _ACCOUNTS_CACHE
     if _ACCOUNTS_CACHE is not None:
         return _ACCOUNTS_CACHE
-    if not os.path.exists(RAW_FILE):
+
+    if not os.path.exists(CSV_FILE):
         _ACCOUNTS_CACHE = []
         return []
+
     try:
-        with open(RAW_FILE, "r", encoding="utf-8") as f:
-            raw = json.load(f)
-        _ACCOUNTS_CACHE = normalize(raw)
+        with open(CSV_FILE, "r", encoding="utf-8", errors="ignore") as f:
+            text = f.read()
+        _ACCOUNTS_CACHE = normalize_csv(text)
     except Exception:
         _ACCOUNTS_CACHE = []
+
     return _ACCOUNTS_CACHE
 
 
@@ -254,7 +270,7 @@ def single_account_keyboard(query=None):
 def show_random_for_query(chat_id, query, msg_id=None, call=None):
     accounts = load_accounts()
     if not accounts:
-        msg = "Veritabanı boş. accounts.json yok."
+        msg = "Veritabanı boş. account_full.csv yok."
         if call:
             safe_edit(call, msg, main_menu())
         else:
@@ -288,7 +304,7 @@ def show_random_for_query(chat_id, query, msg_id=None, call=None):
 def start_search(chat_id, query):
     accounts = load_accounts()
     if not accounts:
-        bot.send_message(chat_id, "Veritabanı boş. accounts.json yok.")
+        bot.send_message(chat_id, "Veritabanı boş. account_full.csv yok.")
         return
 
     results = find(accounts, query)
@@ -314,7 +330,6 @@ def start_search(chat_id, query):
 
 
 def run_slot(chat_id, msg_id):
-    # toplam ~1 saniye
     a, b, c = random.choice(SLOT_RANDOM_PAIRS)
     edit_by_id(chat_id, msg_id, slot_frame(a, b, c))
     time.sleep(0.35)
@@ -391,7 +406,7 @@ def on_callback(call):
         safe_edit(
             call,
             "🔍 <b>OYUN ARA</b>\n\nOyun adını yaz.\n"
-            "Örnek: <code>forza</code>, <code>gta v</code>, <code>cyberpunk</code>",
+            "Örnek: <code>forza</code>, <code>gta v</code>, <code>ARK</code>",
             main_menu(),
         )
         bot.answer_callback_query(call.id)
