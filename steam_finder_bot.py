@@ -15,36 +15,36 @@ GATE_PASSWORD = "CrackTurkey"
 bot = telebot.TeleBot(BOT_TOKEN)
 
 POPULAR = [
-    ("GTA V", "gta v"),
-    ("GTA IV", "gta 4"),
-    ("Forza Horizon 5", "forza horizon 5"),
-    ("Forza Horizon 4", "forza horizon 4"),
-    ("Cyberpunk 2077", "cyberpunk"),
-    ("RDR2", "red dead"),
-    ("Witcher 3", "witcher"),
-    ("RE 4", "resident evil 4"),
-    ("RE Village", "resident evil village"),
-    ("Spider-Man", "spider"),
-    ("FIFA/FC", "fifa"),
-    ("Elden Ring", "elden ring"),
-    ("Mafia", "mafia"),
-    ("Black Myth Wukong", "wukong"),
-    ("God of War", "god of war"),
-    ("The Last of Us", "last of us"),
-    ("Hogwarts Legacy", "hogwarts"),
-    ("Assetto Corsa", "assetto corsa"),
-    ("ETS2", "euro truck"),
-    ("BeamNG", "beamng"),
-    ("Rust", "rust"),
-    ("Dying Light", "dying light"),
-    ("Metro Exodus", "metro exodus"),
-    ("Sekiro", "sekiro"),
-    ("Ghost of Tsushima", "ghost of tsushima"),
-    ("Horizon", "horizon"),
-    ("Dark Souls", "dark souls"),
-    ("Mortal Kombat", "mortal kombat"),
-    ("Fallout", "fallout"),
-    ("Skyrim", "skyrim"),
+    ("Grand Theft Auto V", "Grand Theft Auto V"),
+    ("Grand Theft Auto IV", "Grand Theft Auto IV"),
+    ("Forza Horizon 5", "Forza Horizon 5"),
+    ("Forza Horizon 4", "Forza Horizon 4"),
+    ("Cyberpunk 2077", "Cyberpunk 2077"),
+    ("Red Dead Redemption 2", "Red Dead Redemption 2"),
+    ("The Witcher 3", "The Witcher 3"),
+    ("Resident Evil 4", "Resident Evil 4"),
+    ("Resident Evil Village", "Resident Evil Village"),
+    ("Marvel's Spider-Man", "Marvel's Spider-Man"),
+    ("EA Sports FC", "EA Sports FC"),
+    ("Elden Ring", "Elden Ring"),
+    ("Mafia", "Mafia"),
+    ("Black Myth Wukong", "Black Myth Wukong"),
+    ("God of War", "God of War"),
+    ("The Last of Us", "The Last of Us"),
+    ("Hogwarts Legacy", "Hogwarts Legacy"),
+    ("Assetto Corsa", "Assetto Corsa"),
+    ("Euro Truck Simulator 2", "Euro Truck Simulator 2"),
+    ("BeamNG.drive", "BeamNG.drive"),
+    ("Rust", "Rust"),
+    ("Dying Light", "Dying Light"),
+    ("Metro Exodus", "Metro Exodus"),
+    ("Sekiro", "Sekiro"),
+    ("Ghost of Tsushima", "Ghost of Tsushima"),
+    ("Horizon", "Horizon"),
+    ("Dark Souls", "Dark Souls"),
+    ("Mortal Kombat", "Mortal Kombat"),
+    ("Fallout", "Fallout"),
+    ("Skyrim", "Skyrim"),
 ]
 
 POPULAR_PAGE_SIZE = 5
@@ -72,11 +72,6 @@ def is_url_like(s):
 
 
 def normalize_csv(text):
-    """
-    Başlık varsa ondan sütun isimlerini al:
-      game_id, game, account_no, username, password, extra
-    Başlık yoksa eski ID,Oyun,Sira,Login,Şifre düzenine düş.
-    """
     lines = [l for l in text.splitlines() if l.strip()]
     if not lines:
         return []
@@ -89,7 +84,6 @@ def normalize_csv(text):
             "game": header.index("game") if "game" in header else None,
             "user": header.index("username") if "username" in header else None,
             "pass": header.index("password") if "password" in header else None,
-            "extra": header.index("extra") if "extra" in header else None,
         }
         data_lines = lines[1:]
     else:
@@ -103,14 +97,12 @@ def normalize_csv(text):
             continue
 
         if idx and idx["user"] is not None and idx["pass"] is not None and idx["game"] is not None:
-            # Başlık düzeninden oku
             if len(parts) <= max(idx["user"], idx["pass"], idx["game"]):
                 continue
             game = parts[idx["game"]].strip().strip('"')
             login = parts[idx["user"]]
             password = parts[idx["pass"]]
         else:
-            # Eski format: ID,Oyun,Sira,Login,Şifre
             if len(parts) < 5:
                 continue
             login = parts[-2]
@@ -238,7 +230,7 @@ def popular_menu(page=0):
     start = page * POPULAR_PAGE_SIZE
     chunk = POPULAR[start:start + POPULAR_PAGE_SIZE]
 
-    kb = types.InlineKeyboardMarkup(row_width=2)
+    kb = types.InlineKeyboardMarkup(row_width=1)
     for label, q in chunk:
         kb.add(types.InlineKeyboardButton(f"🎮 {label}", callback_data=f"pop:{q}"))
 
@@ -445,8 +437,8 @@ def on_callback(call):
     if data == "menu_search":
         safe_edit(
             call,
-            "🔍 <b>OYUN ARA</b>\n\nOyun adını yaz.\n"
-            "Örnek: <code>forza</code>, <code>gta v</code>, <code>ARK</code>",
+            "🔍 <b>OYUN ARA</b>\n\nOyun adını tam yaz.\n"
+            "Örnek: <code>Grand Theft Auto V</code>, <code>Forza Horizon 5</code>, <code>ARK: Survival Of The Fittest</code>",
             main_menu(),
         )
         bot.answer_callback_query(call.id)
@@ -488,10 +480,10 @@ def on_callback(call):
         safe_edit(
             call,
             "❓ <b>YARDIM</b>\n\n"
-            "• <b>Oyun Ara</b> — oyun adı yaz, 1 hesap verir\n"
+            "• <b>Oyun Ara</b> — oyunun tam adını yaz, 1 hesap verir\n"
             "• <b>Rastgele</b> — çarkı çevir, hesap atar\n"
             "• <b>Popüler Oyunlar</b> — hazır oyun butonları\n\n"
-            "Herhangi bir metin yazarsan da arar.",
+            "Aramada oyun adının tam yazılması gerekir.",
             main_menu(),
         )
         bot.answer_callback_query(call.id)
