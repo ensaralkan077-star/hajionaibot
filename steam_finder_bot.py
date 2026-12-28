@@ -9,7 +9,7 @@ import telebot
 from telebot import types
 
 BOT_TOKEN = "8602623099:AAHahnHZoWczFLLEimImB1PixXpO76X4-3U"
-CSV_FILE = "accounts_full.csv"
+CSV_FILE = "account_full.csv"
 GATE_PASSWORD = "CrackTurkey"
 
 bot = telebot.TeleBot(BOT_TOKEN)
